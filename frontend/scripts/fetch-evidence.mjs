@@ -66,6 +66,22 @@ async function fetchJson(url) {
   return res.json();
 }
 
+// Parse GNU sha256sum manifest lines in both text mode (`<hash>  <name>`)
+// and binary mode (`<hash> *<name>`), stripping a single leading `*` marker.
+export function parseReleaseHashes(text) {
+  const hashes = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match = /^(\S+)\s+(.+)$/.exec(line);
+    if (!match) continue;
+    const [, hash, rawName] = match;
+    const name = rawName.startsWith('*') ? rawName.slice(1) : rawName;
+    if (hash && name) hashes[name] = hash;
+  }
+  return hashes;
+}
+
 const textLines = text => text.trim().split('\n');
 const jsonLines = text => textLines(text).map(line => JSON.parse(line));
 
@@ -187,11 +203,7 @@ export async function buildEvidenceData() {
   const hardwareMap = jsonLines(fetched[`${RUN}/hardware-map.jsonl`].text);
 
   // Release hashes: the record's own list, then the asset digests GitHub reports
-  const releaseHashes = {};
-  for (const line of fetched[`${RUN}/release-hashes.txt`].text.trim().split('\n')) {
-    const [hash, name] = line.trim().split(/\s+/);
-    if (hash && name) releaseHashes[name] = hash;
-  }
+  const releaseHashes = parseReleaseHashes(fetched[`${RUN}/release-hashes.txt`].text);
   const release = await fetchJson(`https://api.github.com/repos/${REPOSITORY}/releases/tags/${RELEASE_TAG}`);
   for (const name of RELEASE_ASSETS) {
     const asset = release.assets.find(a => a.name === name);
